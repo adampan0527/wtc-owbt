@@ -1130,14 +1130,14 @@ export default function MatchLiveHUD({ matchData, isActive = false }) {
     };
   };
   
-  const currentBanA = matchData.bansA?.[0] || DEFAULT_BAN_ENTRY;
-  const currentBanB = matchData.bansB?.[0] || DEFAULT_BAN_ENTRY;
+  const parseHudBanList = bans => (Array.isArray(bans) ? bans : [bans])
+    .map(parseHudBanEntry)
+    .filter(ban => ban.hero && ban.hero !== 'tbd')
+    .slice(0, 2);
 
-  const { role: roleA, hero: heroA } = parseHudBanEntry(currentBanA);
-  const { role: roleB, hero: heroB } = parseHudBanEntry(currentBanB);
-  const isTeamBFirstBan = String(matchData.banOrderMode || 'A_FIRST').trim().toUpperCase() === 'B_FIRST';
-  const banOrderA = isTeamBFirstBan ? 2 : 1;
-  const banOrderB = isTeamBFirstBan ? 1 : 2;
+  // 每队最多 2 个 Ban；HUD 上按 1 / 2 顺序并排显示。
+  const hudBansA = parseHudBanList(matchData.bansA);
+  const hudBansB = parseHudBanList(matchData.bansB);
 
   const currentMapModeKey = getModeKey(currentMapData?.type);
   const currentMapNumberLabel = `MAP ${matchData.currentMap || 1}`;
@@ -1473,8 +1473,12 @@ export default function MatchLiveHUD({ matchData, isActive = false }) {
                   <div style={{ ...logoBlockStyle, backgroundColor: matchData.logoBgA }}>
                     <img src={safeLogoA} style={logoImgStyle} alt="logoA" />
                   </div>
-                  {matchData.showBans && (
-                    <div style={banAreaStyle}><BanBox role={roleA} hero={heroA} align="right" order={banOrderA} /></div>
+                  {matchData.showBans && hudBansA.length > 0 && (
+                    <div style={banAreaStyle}>
+                      {hudBansA.map((ban, index) => (
+                        <BanBox key={`hud-ban-a-${ban.hero}-${index}`} role={ban.role} hero={ban.hero} align="right" order={index + 1} />
+                      ))}
+                    </div>
                   )}
                   <div style={{ ...teamNameBlockStyle, fontSize: `${teamNameFontSize}px` }}>
                     <div style={teamNameTextStyle}>{matchData.teamA}</div>
@@ -1590,8 +1594,12 @@ export default function MatchLiveHUD({ matchData, isActive = false }) {
                   <div style={{ ...teamNameBlockStyle, fontSize: `${teamNameFontSize}px` }}>
                     <div style={teamNameTextStyle}>{matchData.teamB}</div>
                   </div>
-                  {matchData.showBans && (
-                    <div style={banAreaStyle}><BanBox role={roleB} hero={heroB} align="left" order={banOrderB} /></div>
+                  {matchData.showBans && hudBansB.length > 0 && (
+                    <div style={banAreaStyle}>
+                      {hudBansB.map((ban, index) => (
+                        <BanBox key={`hud-ban-b-${ban.hero}-${index}`} role={ban.role} hero={ban.hero} align="left" order={index + 1} />
+                      ))}
+                    </div>
                   )}
                   <div style={{ ...logoBlockStyle, backgroundColor: matchData.logoBgB }}>
                     <img src={safeLogoB} style={logoImgStyle} alt="logoB" />
