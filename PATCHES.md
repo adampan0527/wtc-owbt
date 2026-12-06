@@ -14,6 +14,8 @@
   按槽位显示 `BAN 1` / `BAN 2`。
 - `src/scenes/legacy-fcol/BanPhaseScene.jsx`：Ban 揭示场景显示第二 Ban 的
   画中画卡片与英雄名。
+- `src/scenes/legacy-fcol/FriesMatchLiveHUD.jsx`：实况 HUD 的 Ban 区域
+  同时渲染每队最多 2 个 Ban。
 
 ## 2. 两局积分赛（BO2，允许 1:1 平局）
 
