@@ -8,17 +8,7 @@ const LINE = 'rgba(255,255,255,0.08)';
 const LINE_STRONG = 'rgba(255,255,255,0.18)';
 const DEFAULT_BAN_ENTRY = 'damage/tbd';
 
-const hasDefinedBanSlot = bans =>
-  Array.isArray(bans) && bans.some(item => String(item || '').trim());
-
-const getLiveFirstBans = (liveBans, mapBans) => {
-  if (hasDefinedBanSlot(liveBans)) return liveBans;
-  if (hasDefinedBanSlot(mapBans)) return mapBans;
-  return [DEFAULT_BAN_ENTRY];
-};
-
-const getBanInfo = bans => {
-  const raw = Array.isArray(bans) ? (bans.find(item => String(item || '').trim()) || DEFAULT_BAN_ENTRY) : DEFAULT_BAN_ENTRY;
+const parseBanInfo = raw => {
   const str = String(raw || DEFAULT_BAN_ENTRY).trim().toLowerCase();
 
   if (!str) return { role: 'damage', hero: 'tbd' };
@@ -29,6 +19,17 @@ const getBanInfo = bans => {
     role: role || 'damage',
     hero: hero || 'tbd'
   };
+};
+
+const hasDefinedBanSlot = bans =>
+  Array.isArray(bans) && bans.some(item => parseBanInfo(item).hero !== 'tbd');
+
+const getLiveBans = (liveBans, mapBans) => {
+  const source = hasDefinedBanSlot(liveBans) ? liveBans : hasDefinedBanSlot(mapBans) ? mapBans : [];
+  return (Array.isArray(source) ? source : [])
+    .map(parseBanInfo)
+    .filter(ban => ban.hero && ban.hero !== 'tbd')
+    .slice(0, 2);
 };
 
 const normalizeRole = role => {
@@ -131,13 +132,63 @@ function PendingState() {
   );
 }
 
-function TeamBanCard({ side = 'left', order = 1, teamName, banInfo, reveal = false }) {
+function SecondaryBanPanel({ side = 'left', banInfo, reveal = false }) {
+  const isLeft = side === 'left';
+  const heroName = banInfo?.hero || 'tbd';
+  const heroData = OW_HERO_BY_ID[heroName];
+  const heroLabel = heroData?.en || heroName;
+  const [fallbackStage, setFallbackStage] = useState(0);
+  const imgSrc = fallbackStage === 0
+    ? getRosterPath(banInfo)
+    : fallbackStage === 1
+      ? getHeroPath(banInfo)
+      : '/OW.svg';
+
+  return (
+    <div
+      style={{
+        position: 'absolute',
+        top: '44%',
+        bottom: 14,
+        [isLeft ? 'right' : 'left']: 14,
+        width: '40%',
+        zIndex: 3,
+        overflow: 'hidden',
+        border: `1px solid ${PRIMARY}`,
+        background: 'rgba(8,8,8,0.94)',
+        boxShadow: '0 12px 28px rgba(0,0,0,0.42)',
+        opacity: reveal ? 1 : 0,
+        transform: reveal ? 'translateY(0)' : 'translateY(10px)',
+        transition: 'opacity 420ms ease 260ms, transform 420ms ease 260ms'
+      }}
+    >
+      <img
+        src={imgSrc}
+        alt={heroLabel}
+        onError={() => setFallbackStage(stage => Math.min(2, stage + 1))}
+        style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }}
+      />
+      <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(180deg, rgba(0,0,0,0.08) 38%, rgba(0,0,0,0.82) 100%)' }} />
+      <div style={{ position: 'absolute', top: 8, [isLeft ? 'right' : 'left']: 8, background: PRIMARY, color: DARK, padding: '3px 7px', fontSize: 10, fontWeight: 950, letterSpacing: 0.6 }}>
+        BAN 2
+      </div>
+      <div style={{ position: 'absolute', right: 10, bottom: 8, left: 10, color: '#fff', fontSize: 22, fontWeight: 950, letterSpacing: 0.3, textTransform: 'uppercase', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+        {heroLabel}
+      </div>
+    </div>
+  );
+}
+
+function TeamBanCard({ side = 'left', order = 1, teamName, banInfo, secondaryBanInfo = null, reveal = false }) {
   const isLeft = side === 'left';
   const heroName = banInfo?.hero || 'tbd';
   const heroData = OW_HERO_BY_ID[heroName];
   const heroLabel = heroData?.en || heroName;
   const roleLabel = normalizeRole(banInfo?.role);
   const isTbd = heroName === 'tbd';
+  const secondaryHeroLabel = secondaryBanInfo
+    ? (OW_HERO_BY_ID[secondaryBanInfo.hero]?.en || secondaryBanInfo.hero)
+    : '';
   const imageKey = `${banInfo?.role || 'damage'}/${resolveHeroAssetKey(heroName, OW_HERO_BY_ID)}`;
   const [fallback, setFallback] = useState({ key: imageKey, stage: 0 });
   const fallbackStage = fallback.key === imageKey ? fallback.stage : 0;
@@ -237,6 +288,7 @@ function TeamBanCard({ side = 'left', order = 1, teamName, banInfo, reveal = fal
         ) : (
           <PendingState />
         )}
+        {secondaryBanInfo && <SecondaryBanPanel side={side} banInfo={secondaryBanInfo} reveal={reveal} />}
       </div>
 
       <div
@@ -264,6 +316,11 @@ function TeamBanCard({ side = 'left', order = 1, teamName, banInfo, reveal = fal
           <div style={{ color: '#fff', fontSize: 42, fontWeight: 950, lineHeight: 1.12, letterSpacing: 0.45, textTransform: 'uppercase', textAlign: isLeft ? 'left' : 'right' }}>
             {isTbd ? 'Pending' : heroLabel}
           </div>
+          {secondaryHeroLabel && (
+            <div style={{ color: PRIMARY, fontSize: 20, fontWeight: 950, letterSpacing: 0.6, textTransform: 'uppercase' }}>
+              + {secondaryHeroLabel}
+            </div>
+          )}
         </div>
       </div>
     </div>
@@ -281,16 +338,16 @@ export default function BanPhaseScene({ matchData, triggerAt }) {
   }, [matchData?.currentMap, matchData?.mapLineup]);
 
   const sourceBansA = useMemo(
-    () => getLiveFirstBans(matchData?.bansA, currentMapData?.bansA),
+    () => getLiveBans(matchData?.bansA, currentMapData?.bansA),
     [matchData?.bansA, currentMapData?.bansA]
   );
   const sourceBansB = useMemo(
-    () => getLiveFirstBans(matchData?.bansB, currentMapData?.bansB),
+    () => getLiveBans(matchData?.bansB, currentMapData?.bansB),
     [matchData?.bansB, currentMapData?.bansB]
   );
 
-  const banA = useMemo(() => getBanInfo(sourceBansA), [sourceBansA]);
-  const banB = useMemo(() => getBanInfo(sourceBansB), [sourceBansB]);
+  const banA = useMemo(() => sourceBansA, [sourceBansA]);
+  const banB = useMemo(() => sourceBansB, [sourceBansB]);
   const orderMode = matchData?.banOrderMode || currentMapData?.banOrderMode || 'A_FIRST';
   const isAFirst = orderMode === 'A_FIRST';
 
@@ -380,11 +437,11 @@ export default function BanPhaseScene({ matchData, triggerAt }) {
       </div>
 
       <div style={{ position: 'absolute', inset: '150px 120px 92px', display: 'grid', gridTemplateColumns: '1fr 42px 1fr', gap: 28, alignItems: 'stretch' }}>
-        <TeamBanCard side="left" order={orderA} teamName={matchData.teamA} banInfo={banA} reveal={revealA} />
+        <TeamBanCard side="left" order={orderA} teamName={matchData.teamA} banInfo={banA[0]} secondaryBanInfo={banA[1] || null} reveal={revealA} />
         <div style={{ position: 'relative', display: 'grid', placeItems: 'center' }}>
           <div style={{ width: 2, height: '74%', background: `linear-gradient(180deg, transparent 0%, ${PRIMARY} 18%, ${PRIMARY} 82%, transparent 100%)`, opacity: 0.42 }} />
         </div>
-        <TeamBanCard side="right" order={orderB} teamName={matchData.teamB} banInfo={banB} reveal={revealB} />
+        <TeamBanCard side="right" order={orderB} teamName={matchData.teamB} banInfo={banB[0]} secondaryBanInfo={banB[1] || null} reveal={revealB} />
       </div>
     </div>
   );

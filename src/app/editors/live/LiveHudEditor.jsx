@@ -1,4 +1,4 @@
-﻿import { useState } from 'react'
+import { useState } from 'react'
 import { OW_MAP_BY_ID, needsAttackDefense } from '../../../data/overwatch'
 import { getBroadcastCompetitionName, getEventLogo } from '../../../project/branding'
 import { getStartingPlayers, getTeamPlayers } from '../../../project/projectUtils'
@@ -11,15 +11,17 @@ import {
   buildBanEntry,
   ensureMapLineup,
   ensureSceneSettings,
+  getBanSlots,
   getHeroLabel,
   getHeroOptionsByRole,
   getMapLineupEntry,
   getPlayerRoleLabel,
   getTeam,
-  normalizeBanList,
   parseBanEntry,
+  setBanSlot,
   updateMapLineupEntry
 } from '../shared/editorHelpers'
+import { getSeriesFormatLabel, isDrawSeriesAllowed } from '../../../match/seriesFormat'
 
 const isHexColor = value => /^#[0-9a-f]{6}$/i.test(String(value || '').trim())
 const clean = value => String(value || '').trim()
@@ -218,8 +220,7 @@ function LiveTeamControlPanel({
   const teamOptions = project.teams || []
   const liveSlotPlayers = getStartingPlayers(project, sideKey)
   const banKey = side === 'B' ? 'bansB' : 'bansA'
-  const banInfo = parseBanEntry(project.currentMatch?.[banKey]?.[0] || DEFAULT_BAN_ENTRY)
-  const heroOptions = getHeroOptionsByRole(banInfo.role)
+  const banSlots = getBanSlots(project.currentMatch?.[banKey])
   const sideIsAttack = attackSide === side
   const sideLabel = sideIsAttack ? liveText.attackShort : liveText.defenseShort
   const subIndexKey = side === 'B' ? 'subIndexB' : 'subIndexA'
@@ -256,20 +257,28 @@ function LiveTeamControlPanel({
     }, { undoReason: `LOAD TEAM ${side}` })
   }
 
-  const updateBan = patch => {
+  const updateBan = (slot, patch) => {
     const next = {
-      ...banInfo,
+      ...(banSlots[slot] || parseBanEntry(DEFAULT_BAN_ENTRY)),
       ...patch
     }
 
     onUpdateLiveProject(draft => {
-      draft.currentMatch[banKey] = [buildBanEntry(next.role, next.hero)]
+      draft.currentMatch[banKey] = setBanSlot(
+        draft.currentMatch[banKey],
+        slot,
+        buildBanEntry(next.role, next.hero)
+      )
     })
   }
 
-  const clearBan = () => {
+  const clearBan = slot => {
     onUpdateLiveProject(draft => {
-      draft.currentMatch[banKey] = []
+      draft.currentMatch[banKey] = setBanSlot(
+        draft.currentMatch[banKey],
+        slot,
+        buildBanEntry('damage', 'tbd')
+      )
     })
   }
 
@@ -369,18 +378,23 @@ function LiveTeamControlPanel({
         >
           {banOrderLabel}
         </button>
-        <select value={banInfo.role} onChange={event => updateBan({ role: event.target.value, hero: 'tbd' })}>
-          {BAN_ROLE_OPTIONS.map(role => (
-            <option key={role} value={role}>{getPlayerRoleLabel({ role }, language)}</option>
-          ))}
-        </select>
-        <select value={banInfo.hero} onChange={event => updateBan({ hero: event.target.value })}>
-          <option value="tbd">TBD</option>
-          {heroOptions.map(hero => (
-            <option key={hero.id} value={hero.id}>{getHeroLabel(hero, language)}</option>
-          ))}
-        </select>
-        <button type="button" className={styles.dangerButton} onClick={clearBan}>{liveText.clear}</button>
+        {banSlots.map((banInfo, slot) => (
+          <div className={styles.liveBanSlotRow} key={`${banKey}-${slot}`}>
+            <span className={styles.liveBanSlotLabel}>{liveText.banSlot} {slot + 1}</span>
+            <select value={banInfo.role} onChange={event => updateBan(slot, { role: event.target.value, hero: 'tbd' })}>
+              {BAN_ROLE_OPTIONS.map(role => (
+                <option key={role} value={role}>{getPlayerRoleLabel({ role }, language)}</option>
+              ))}
+            </select>
+            <select value={banInfo.hero} onChange={event => updateBan(slot, { hero: event.target.value })}>
+              <option value="tbd">TBD</option>
+              {getHeroOptionsByRole(banInfo.role).map(hero => (
+                <option key={hero.id} value={hero.id}>{getHeroLabel(hero, language)}</option>
+              ))}
+            </select>
+            <button type="button" className={styles.dangerButton} onClick={() => clearBan(slot)}>{liveText.clear}</button>
+          </div>
+        ))}
       </div>
 
       <div className={styles.livePlayersPanel}>
@@ -450,7 +464,7 @@ function LiveHudPackagePanel({ project, hud, liveText, text, language, updateHud
   const topSponsorVisible = hud.topSponsorVisible === true
   const eventName = getBroadcastCompetitionName(project)
   const eventLogo = getEventLogo(project)
-  const matchFormat = `FT${Number(project.currentMatch?.ft) || 3}`
+  const matchFormat = getSeriesFormatLabel(project.currentMatch)
   const tickerSettings = getTickerSettings(hud)
   const tickerCopy = getTickerCopy(language, tickerSettings)
   const sponsorSlots = Array.isArray(project?.assets?.sponsors?.logos)
@@ -1093,8 +1107,8 @@ function LiveHudEditor({ project, copy, text, language, activeSection = 'match',
       updateMapLineupEntry(draft, currentMapIndex, {
         winner: side,
         winnerSide: side,
-        bansA: normalizeBanList(draft.currentMatch.bansA),
-        bansB: normalizeBanList(draft.currentMatch.bansB),
+        bansA: (draft.currentMatch.bansA || []).slice(0, 2),
+        bansB: (draft.currentMatch.bansB || []).slice(0, 2),
         banOrderMode: draft.currentMatch.banOrderMode || 'A_FIRST',
         attackSide: currentEntry.attackSide || attackSide
       })
@@ -1112,9 +1126,13 @@ function LiveHudEditor({ project, copy, text, language, activeSection = 'match',
         heroBanTriggerAt: 0,
         autoBeginTriggerAt: 0
       }
+      const seriesTied = Number(draft.currentMatch.score?.teamA || 0)
+        === Number(draft.currentMatch.score?.teamB || 0)
       draft.currentMatch.result = {
         ...(draft.currentMatch.result || {}),
-        winnerTeamId: side === 'B' ? draft.currentMatch.teamBId : draft.currentMatch.teamAId
+        winnerTeamId: seriesTied && isDrawSeriesAllowed(draft.currentMatch)
+          ? ''
+          : side === 'B' ? draft.currentMatch.teamBId : draft.currentMatch.teamAId
       }
     })
     onAutoTakeScene?.('result')

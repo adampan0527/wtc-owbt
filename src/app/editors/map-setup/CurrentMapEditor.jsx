@@ -1,4 +1,4 @@
-﻿import { useState } from 'react'
+import { useState } from 'react'
 import {
   OW_DEFAULT_EVENT_MAP_POOL,
   OW_GAME_MODE_OPTIONS,
@@ -6,6 +6,12 @@ import {
   OW_MAPS_BY_MODE
 } from '../../../data/overwatch'
 import { FT_OPTIONS } from '../../../match/defaultMatch'
+import {
+  getSeriesFormatKey,
+  getSeriesFormatLabel,
+  getSeriesFormatPatch,
+  isDrawSeriesAllowed
+} from '../../../match/seriesFormat'
 import styles from '../shared/SceneEditor.styles.js'
 import { getMapEditorCopy } from '../shared/editorCopy'
 import { EditorDialog, Field, Panel, SegmentedControl, Stepper, ToggleField } from '../shared/editorControls'
@@ -13,6 +19,8 @@ import {
   BAN_ROLE_OPTIONS,
   DEFAULT_BAN_ENTRY,
   buildBanEntry,
+  getBanSlots,
+  setBanSlot,
   ensureMapLineup,
   ensureSceneSettings,
   getHeroLabel,
@@ -39,6 +47,19 @@ const recalculateScoreFromLineup = draft => {
   const lineup = ensureMapLineup(draft)
   draft.currentMatch.score.teamA = lineup.filter(map => getWinnerSide(map) === 'A').length
   draft.currentMatch.score.teamB = lineup.filter(map => getWinnerSide(map) === 'B').length
+
+  // 两局积分赛 1:1 时没有胜者，清掉之前可能写入的 winnerTeamId，
+  // 否则结果场景会优先显示旧胜者而不是 DRAW。
+  if (
+    isDrawSeriesAllowed(draft.currentMatch)
+    && draft.currentMatch.score.teamA === draft.currentMatch.score.teamB
+  ) {
+    draft.currentMatch.result = {
+      ...(draft.currentMatch.result || {}),
+      winnerTeamId: '',
+      winnerSide: ''
+    }
+  }
 }
 
 const getDefaultMapPoolForMode = modeId => [...(OW_DEFAULT_EVENT_MAP_POOL[modeId] || [])]
@@ -75,7 +96,8 @@ function CurrentMapEditor({ project, copy, text, language, activeSection = 'pool
   const settings = getSceneSettings(project, 'current-map')
   const mapText = getMapEditorCopy(language)
   const emptyLabel = language === 'en' ? 'Blank' : '留空'
-  const totalMaps = getSeriesMapTotal(project.currentMatch.ft, project.currentMatch.mapLineup)
+  const totalMaps = getSeriesMapTotal(project.currentMatch, project.currentMatch.mapLineup)
+  const seriesFormatKey = getSeriesFormatKey(project.currentMatch)
   const currentIndex = Math.max(1, Math.min(totalMaps, Number(project.currentMatch.currentMapIndex) || 1))
   const teamOptions = getTeamSideOptions(project, text)
   const winnerOptions = [...teamOptions, { value: 'DRAW', label: mapText.draw }]
@@ -110,8 +132,8 @@ function CurrentMapEditor({ project, copy, text, language, activeSection = 'pool
       if (index + 1 === Number(draft.currentMatch.currentMapIndex || 1)) {
         const nextEntry = getMapLineupEntry(draft.currentMatch, index)
         draft.currentMatch.currentMapId = nextEntry.mapId || ''
-        draft.currentMatch.bansA = normalizeBanList(nextEntry.bansA)
-        draft.currentMatch.bansB = normalizeBanList(nextEntry.bansB)
+        draft.currentMatch.bansA = (Array.isArray(nextEntry.bansA) ? nextEntry.bansA : []).slice(0, 2)
+        draft.currentMatch.bansB = (Array.isArray(nextEntry.bansB) ? nextEntry.bansB : []).slice(0, 2)
         draft.currentMatch.banOrderMode = nextEntry.banOrderMode || 'A_FIRST'
       }
 
@@ -119,22 +141,25 @@ function CurrentMapEditor({ project, copy, text, language, activeSection = 'pool
     })
   }
 
-  const updateMapBanEntry = (index, side, patch) => {
+  const updateMapBanEntry = (index, side, slot, patch) => {
     const entry = getMapLineupEntry(project.currentMatch, index)
     const key = side === 'B' ? 'bansB' : 'bansA'
-    const parsed = parseBanEntry(entry[key]?.[0] || DEFAULT_BAN_ENTRY)
+    const parsed = getBanSlots(entry[key])[slot] || parseBanEntry(DEFAULT_BAN_ENTRY)
     const next = {
       ...parsed,
       ...patch
     }
 
-    updateMapEntry(index, { [key]: [buildBanEntry(next.role, next.hero)] })
+    updateMapEntry(index, {
+      [key]: setBanSlot(entry[key], slot, buildBanEntry(next.role, next.hero))
+    })
   }
 
   const applyLiveBansToMap = index => {
     updateMapEntry(index, {
-      bansA: normalizeBanList(project.currentMatch.bansA),
-      bansB: normalizeBanList(project.currentMatch.bansB),
+      // 保留槽位顺序（含 damage/tbd 占位），避免第 2 个 Ban 被顶到第 1 槽。
+      bansA: (Array.isArray(project.currentMatch.bansA) ? project.currentMatch.bansA : []).slice(0, 2),
+      bansB: (Array.isArray(project.currentMatch.bansB) ? project.currentMatch.bansB : []).slice(0, 2),
       banOrderMode: project.currentMatch.banOrderMode || 'A_FIRST'
     })
   }
@@ -215,7 +240,7 @@ function CurrentMapEditor({ project, copy, text, language, activeSection = 'pool
             <div className={styles.mapSetupStatusStrip}>
               <div>
                 <span>{mapText.format}</span>
-                <strong>FT{project.currentMatch.ft}</strong>
+                <strong>{getSeriesFormatLabel(project.currentMatch)}</strong>
               </div>
               <div>
                 <span>{mapText.current}</span>
@@ -235,20 +260,19 @@ function CurrentMapEditor({ project, copy, text, language, activeSection = 'pool
               <div className={styles.twoCol}>
                 <Field label={copy.ft}>
                   <select
-                    value={project.currentMatch.ft}
+                    value={seriesFormatKey}
                     onChange={event => onUpdateProject(draft => {
-                      const nextFt = Number(event.target.value)
-                      draft.currentMatch.ft = nextFt
+                      Object.assign(draft.currentMatch, getSeriesFormatPatch(event.target.value))
                       const nextIndex = Math.min(
                         Number(draft.currentMatch.currentMapIndex) || 1,
-                        getSeriesMapTotal(nextFt, draft.currentMatch.mapLineup)
+                        getSeriesMapTotal(draft.currentMatch, draft.currentMatch.mapLineup)
                       )
                       setCurrentMapIndex(draft, nextIndex)
                       recalculateScoreFromLineup(draft)
                     })}
                   >
                     {FT_OPTIONS.map(option => (
-                      <option key={option.value} value={option.value}>{option.label}</option>
+                      <option key={option.key} value={option.key}>{option.label}</option>
                     ))}
                   </select>
                 </Field>
@@ -447,8 +471,10 @@ function CurrentMapEditor({ project, copy, text, language, activeSection = 'pool
                   const rowWinner = getWinnerSide(entry)
                   const rowBanCount = normalizeBanList(entry.bansA).length + normalizeBanList(entry.bansB).length
 
-                  const parsedBanA = parseBanEntry(entry.bansA?.[0] || DEFAULT_BAN_ENTRY)
-                  const parsedBanB = parseBanEntry(entry.bansB?.[0] || DEFAULT_BAN_ENTRY)
+                  const banSlotsA = getBanSlots(entry.bansA)
+                  const banSlotsB = getBanSlots(entry.bansB)
+                  const definedBansA = normalizeBanList(entry.bansA).length
+                  const definedBansB = normalizeBanList(entry.bansB).length
                   const isBanExpanded = expandedBanIndex === index
 
                   return (
@@ -562,41 +588,34 @@ function CurrentMapEditor({ project, copy, text, language, activeSection = 'pool
                           </div>
 
                           <div className={styles.mapBanTeams}>
-                            <div className={styles.mapBanTeamCard}>
-                              <div className={styles.mapBanTeamHeader}>
-                                <span>{mapText.teamABan}</span>
-                                <strong>{parsedBanA.hero === 'tbd' ? mapText.tbd : mapText.set}</strong>
+                            {[{ side: 'A', label: mapText.teamABan, slots: banSlotsA, defined: definedBansA },
+                              { side: 'B', label: mapText.teamBBan, slots: banSlotsB, defined: definedBansB }].map(group => (
+                              <div className={styles.mapBanTeamCard} key={group.side}>
+                                <div className={styles.mapBanTeamHeader}>
+                                  <span>{group.label}</span>
+                                  <strong>{group.defined ? `${group.defined} / ${group.slots.length}` : mapText.tbd}</strong>
+                                </div>
+                                {group.slots.map((parsedBan, slot) => (
+                                  <div
+                                    className={`${styles.mapBanSlot} ${parsedBan.hero === 'tbd' ? styles.mapBanSlotEmpty : ''}`}
+                                    key={`${group.side}-ban-${slot}`}
+                                  >
+                                    <span className={styles.mapBanSlotLabel}>{mapText.banSlot(slot + 1)}</span>
+                                    <div className={styles.mapBanFields}>
+                                      <select value={parsedBan.role} onChange={event => updateMapBanEntry(index, group.side, slot, { role: event.target.value, hero: 'tbd' })}>
+                                        {BAN_ROLE_OPTIONS.map(role => <option key={role} value={role}>{getPlayerRoleLabel({ role }, language)}</option>)}
+                                      </select>
+                                      <select value={parsedBan.hero} onChange={event => updateMapBanEntry(index, group.side, slot, { hero: event.target.value })}>
+                                        <option value="tbd">{mapText.tbd}</option>
+                                        {getHeroOptionsByRole(parsedBan.role).map(hero => (
+                                          <option key={hero.id} value={hero.id}>{getHeroLabel(hero, language)}</option>
+                                        ))}
+                                      </select>
+                                    </div>
+                                  </div>
+                                ))}
                               </div>
-                              <div className={styles.mapBanFields}>
-                                <select value={parsedBanA.role} onChange={event => updateMapBanEntry(index, 'A', { role: event.target.value, hero: 'tbd' })}>
-                                  {BAN_ROLE_OPTIONS.map(role => <option key={role} value={role}>{getPlayerRoleLabel({ role }, language)}</option>)}
-                                </select>
-                                <select value={parsedBanA.hero} onChange={event => updateMapBanEntry(index, 'A', { hero: event.target.value })}>
-                                  <option value="tbd">{mapText.tbd}</option>
-                                  {getHeroOptionsByRole(parsedBanA.role).map(hero => (
-                                    <option key={hero.id} value={hero.id}>{getHeroLabel(hero, language)}</option>
-                                  ))}
-                                </select>
-                              </div>
-                            </div>
-
-                            <div className={styles.mapBanTeamCard}>
-                              <div className={styles.mapBanTeamHeader}>
-                                <span>{mapText.teamBBan}</span>
-                                <strong>{parsedBanB.hero === 'tbd' ? mapText.tbd : mapText.set}</strong>
-                              </div>
-                              <div className={styles.mapBanFields}>
-                                <select value={parsedBanB.role} onChange={event => updateMapBanEntry(index, 'B', { role: event.target.value, hero: 'tbd' })}>
-                                  {BAN_ROLE_OPTIONS.map(role => <option key={role} value={role}>{getPlayerRoleLabel({ role }, language)}</option>)}
-                                </select>
-                                <select value={parsedBanB.hero} onChange={event => updateMapBanEntry(index, 'B', { hero: event.target.value })}>
-                                  <option value="tbd">{mapText.tbd}</option>
-                                  {getHeroOptionsByRole(parsedBanB.role).map(hero => (
-                                    <option key={hero.id} value={hero.id}>{getHeroLabel(hero, language)}</option>
-                                  ))}
-                                </select>
-                              </div>
-                            </div>
+                            ))}
                           </div>
                         </div>
                       )}

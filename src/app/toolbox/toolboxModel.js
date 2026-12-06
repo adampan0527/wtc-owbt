@@ -1,6 +1,7 @@
 import { OW_MAP_BY_ID } from '../../data/overwatch'
 import { getCompetitionName, getEventLogo, getEventLogoSource } from '../../project/branding'
 import { getCurrentTeams, getTeamById } from '../../project/projectUtils'
+import { getSeriesFormatLabel } from '../../match/seriesFormat'
 import { BASE_SCENE_HEIGHT, BASE_SCENE_WIDTH } from './toolboxConfig'
 
 export const clean = value => String(value || '').trim()
@@ -189,7 +190,7 @@ export const buildBaseContext = ({ language, programScene, project }) => {
     teamA: toTeamSnapshot(teamA),
     teamB: toTeamSnapshot(teamB),
     score: project.currentMatch?.score || { teamA: 0, teamB: 0 },
-    ft: `FT${project.currentMatch?.ft || 3}`,
+    ft: getSeriesFormatLabel(project.currentMatch),
     stage: clean(project.currentMatch?.stage) || 'MATCHDAY',
     currentMap: map?.en || project.currentMatch?.currentMapId || 'TBD',
     mapMode: map?.modeKey || 'MAP',

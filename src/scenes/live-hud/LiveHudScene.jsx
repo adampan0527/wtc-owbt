@@ -2,6 +2,7 @@ import FriesMatchLiveHUD from '../legacy-fcol/FriesMatchLiveHUD'
 import { OW_HERO_BY_ID, OW_MAP_BY_ID } from '../../data/overwatch'
 import { getCurrentTeams, getStartingPlayers } from '../../project/projectUtils'
 import { getBroadcastCompetitionName, getEventLogo } from '../../project/branding'
+import { getSeriesFormat, getSeriesFormatLabel, getSeriesMapTotal } from '../../match/seriesFormat'
 
 const clean = value => String(value || '').trim()
 const DEFAULT_LOGO = '/OW.svg'
@@ -18,26 +19,6 @@ const getHudNumber = (value, fallback, min, max) => {
   const number = Number(value)
   if (!Number.isFinite(number)) return fallback
   return Math.min(max, Math.max(min, number))
-}
-
-const getSeriesMapCount = ft => {
-  const value = Number(ft) || 3
-  return value * 2 - 1
-}
-
-const isDrawMap = map => String(map?.winnerSide || map?.winner || '').trim().toUpperCase() === 'DRAW'
-
-const getSeriesMapTotal = match => {
-  const baseTotal = getSeriesMapCount(match?.ft)
-  const lineup = match?.mapLineup
-  if (!Array.isArray(lineup) || !lineup.length) return baseTotal
-
-  let total = baseTotal
-  for (let index = 0; index < Math.min(lineup.length, total); index += 1) {
-    if (isDrawMap(lineup[index])) total += 1
-  }
-
-  return total
 }
 
 const getTeamLogo = team => clean(team?.logo) || DEFAULT_LOGO
@@ -105,7 +86,7 @@ const getTeamMetaLabel = (hud, side) => {
 }
 
 const getLegacyMapLineup = match => {
-  const totalMaps = getSeriesMapTotal(match)
+  const totalMaps = getSeriesMapTotal(match, match?.mapLineup)
   const currentMap = OW_MAP_BY_ID[match?.currentMapId]
 
   if (Array.isArray(match?.mapLineup) && match.mapLineup.length) {
@@ -163,7 +144,7 @@ const buildLegacyMatchData = project => {
   const hudMarginTop = Number(hud.hudMarginTop)
   const eventName = getBroadcastCompetitionName(project)
   const eventLogo = getEventLogo(project)
-  const matchFormat = `FT${Number(match.ft) || 3}`
+  const matchFormat = getSeriesFormatLabel(match)
   const sponsorSlots = Array.isArray(project?.assets?.sponsors?.logos)
     ? project.assets.sponsors.logos.filter(slot => (
       slot?.enabled !== false && (clean(slot?.logo) || clean(slot?.name))
@@ -198,8 +179,8 @@ const buildLegacyMatchData = project => {
     sponsorSpotlightProgressVisible: hud.sponsorSpotlightProgressVisible !== false,
     sponsorSpotlightIndex: Math.max(0, Number(hud.sponsorSpotlightIndex) || 0),
     sponsorSpotlightTriggerAt: hud.sponsorSpotlightTriggerAt || 0,
-    totalMaps: getSeriesMapTotal(match),
-    pointsToWin: Number(match.ft) || 3,
+    totalMaps: getSeriesMapTotal(match, match?.mapLineup),
+    pointsToWin: getSeriesFormat(match).wins,
     hudMarginTop: Number.isFinite(hudMarginTop) ? hudMarginTop : (uiMode === 'TOURNAMENT' ? 56 : 0),
     eventLogoBg: getHudColor(hud.eventLogoBg, DEFAULT_DARK),
     teamNameFontSize: getHudNumber(hud.teamNameFontSize, 20, 14, 28),

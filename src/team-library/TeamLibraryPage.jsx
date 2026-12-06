@@ -47,6 +47,15 @@ import {
 import { getTeamLibraryCopy } from './teamLibraryCopy'
 import { optimizeLibraryImage } from './imageAssets'
 import {
+  createEmptySeriesRegistry,
+  getSeriesById,
+  getSeriesTeamIds,
+  loadSeriesRegistry,
+  saveSeriesRegistry,
+  setActiveSeries
+} from './seriesRegistry'
+import { syncTournamentFromPackageId } from './tournamentSync'
+import {
   MAX_TEAM_LIBRARY_CSV_BYTES,
   createTeamPlayerCsvTemplate,
   createTeamLibraryCsvTemplate,
@@ -290,7 +299,10 @@ export default function TeamLibraryPage({
   language = 'zh',
   onBack,
   onRouteBlockerChange,
-  onUpdateProject
+  onUpdateProject,
+  refreshToken = 0,
+  syncNotice = null,
+  onDismissSyncNotice
 }) {
   const projectImportInputRef = useRef(null)
   const backupImportInputRef = useRef(null)
@@ -304,6 +316,11 @@ export default function TeamLibraryPage({
   const [teams, setTeams] = useState([])
   const [activeTeamId, setActiveTeamId] = useState('')
   const [draftTeam, setDraftTeam] = useState(null)
+  const [seriesRegistry, setSeriesRegistry] = useState(createEmptySeriesRegistry)
+  const [activeSeriesId, setActiveSeriesId] = useState('')
+  const [seriesSyncing, setSeriesSyncing] = useState(false)
+  const [dismissedSyncNotice, setDismissedSyncNotice] = useState('')
+  const activeTeamIdRef = useRef('')
   const [selectedIds, setSelectedIds] = useState([])
   const [search, setSearch] = useState('')
   const [visibleTeamLimit, setVisibleTeamLimit] = useState(TEAM_LIST_BATCH_SIZE)
@@ -357,14 +374,22 @@ export default function TeamLibraryPage({
   }
 
   useEffect(() => {
+    activeTeamIdRef.current = activeTeamId
+  }, [activeTeamId])
+
+  useEffect(() => {
     let cancelled = false
 
     loadLibraryTeams()
       .then(records => {
         if (cancelled) return
+        const registry = loadSeriesRegistry()
+        const nextActiveTeam = records.find(team => team.id === activeTeamIdRef.current) || records[0] || null
         setTeams(records)
-        setActiveTeamId(records[0]?.id || '')
-        setDraftTeam(records[0] ? structuredClone(records[0]) : null)
+        setSeriesRegistry(registry)
+        setActiveSeriesId(registry.activeSeriesId)
+        setActiveTeamId(nextActiveTeam?.id || '')
+        setDraftTeam(nextActiveTeam ? structuredClone(nextActiveTeam) : null)
         requestPersistentLibraryStorage()
           .catch(() => false)
           .finally(() => refreshStorageEstimate(records))
@@ -380,13 +405,25 @@ export default function TeamLibraryPage({
     return () => {
       cancelled = true
     }
-  }, [copy.loadFailed])
+  }, [copy.loadFailed, refreshToken])
 
   const projectTeamLibraryIds = useMemo(() => new Set(
     (project.teams || []).map(team => team.libraryId).filter(Boolean)
   ), [project.teams])
+  const activeSeries = useMemo(
+    () => getSeriesById(seriesRegistry, activeSeriesId),
+    [activeSeriesId, seriesRegistry]
+  )
+  const seriesTeamIds = useMemo(
+    () => getSeriesTeamIds(seriesRegistry, activeSeriesId),
+    [activeSeriesId, seriesRegistry]
+  )
+  const scopedTeams = useMemo(
+    () => (activeSeriesId ? teams.filter(team => seriesTeamIds.has(team.id)) : teams),
+    [activeSeriesId, seriesTeamIds, teams]
+  )
   const searchNeedle = search.trim().toLowerCase()
-  const visibleTeams = useMemo(() => teams.filter(team => {
+  const visibleTeams = useMemo(() => scopedTeams.filter(team => {
     if (!searchNeedle) return true
     return [
       team.name,
@@ -395,7 +432,7 @@ export default function TeamLibraryPage({
       team.manager,
       ...(team.players || []).flatMap(player => [player.name, player.battleTag, player.role])
     ].join(' ').toLowerCase().includes(searchNeedle)
-  }), [searchNeedle, teams])
+  }), [searchNeedle, scopedTeams])
   const renderedTeams = useMemo(
     () => visibleTeams.slice(0, visibleTeamLimit),
     [visibleTeamLimit, visibleTeams]
@@ -1259,7 +1296,7 @@ export default function TeamLibraryPage({
     }
   }
 
-  const libraryPlayerCount = teams.reduce((count, team) => count + team.players.length, 0)
+  const libraryPlayerCount = scopedTeams.reduce((count, team) => count + team.players.length, 0)
   const duplicateGroups = useMemo(() => getLibraryDuplicateGroups(teams), [teams])
   const duplicateCountById = useMemo(() => {
     const counts = new Map()
@@ -1283,7 +1320,7 @@ export default function TeamLibraryPage({
   const matchPickerTeams = useMemo(() => {
     if (matchPickerSide === null) return []
     const unavailableTeamId = selectedIds[matchPickerSide === 0 ? 1 : 0] || ''
-    return teams.filter(team => {
+    return scopedTeams.filter(team => {
       if (team.id === unavailableTeamId) return false
       if (!matchPickerNeedle) return true
       return [
@@ -1294,7 +1331,7 @@ export default function TeamLibraryPage({
         ...(team.players || []).flatMap(player => [player.name, player.battleTag])
       ].some(value => String(value || '').toLocaleLowerCase().includes(matchPickerNeedle))
     })
-  }, [matchPickerNeedle, matchPickerSide, selectedIds, teams])
+  }, [matchPickerNeedle, matchPickerSide, scopedTeams, selectedIds])
   const packageHealth = useMemo(() => analyzeMatchPackageHealth(selectedTeams), [selectedTeams])
   const selectedPackageBytes = packageHealth.packageBytes
   const packageSizeWarning = packageHealth.status === MATCH_PACKAGE_HEALTH_STATUS.WARNING
@@ -1393,6 +1430,66 @@ export default function TeamLibraryPage({
     }
   }
 
+  const changeActiveSeries = seriesId => {
+    if (hasUnsavedDraft) {
+      setError(copy.unsavedBeforeSeriesSwitch)
+      return
+    }
+
+    const nextRegistry = setActiveSeries(seriesRegistry, seriesId)
+    saveSeriesRegistry(nextRegistry)
+    setSeriesRegistry(nextRegistry)
+    setActiveSeriesId(nextRegistry.activeSeriesId)
+    setSelectedIds([])
+    setCopiedPackageSignature('')
+    setStatus('')
+    setError('')
+
+    const nextIds = getSeriesTeamIds(nextRegistry, nextRegistry.activeSeriesId)
+    const nextTeams = nextRegistry.activeSeriesId
+      ? teams.filter(team => nextIds.has(team.id))
+      : teams
+    const nextActiveTeam = nextTeams.find(team => team.id === activeTeamIdRef.current) || nextTeams[0] || null
+    setActiveTeamId(nextActiveTeam?.id || '')
+    setDraftTeam(nextActiveTeam ? structuredClone(nextActiveTeam) : null)
+  }
+
+  const resyncActiveSeries = async () => {
+    if (!activeSeries?.packageId) {
+      setError(copy.seriesNoPackage)
+      return
+    }
+
+    setSeriesSyncing(true)
+    setStatus(copy.seriesSyncing)
+    setError('')
+    try {
+      const result = await syncTournamentFromPackageId(activeSeries.packageId)
+      const records = await loadLibraryTeams()
+      const registry = loadSeriesRegistry()
+      const nextActiveTeam = records.find(team => team.id === activeTeamIdRef.current) || records[0] || null
+      setTeams(records)
+      setSeriesRegistry(registry)
+      setActiveSeriesId(registry.activeSeriesId)
+      setActiveTeamId(nextActiveTeam?.id || '')
+      setDraftTeam(nextActiveTeam ? structuredClone(nextActiveTeam) : null)
+      setSelectedIds([])
+      setCopiedPackageSignature('')
+      setStatus(copy.seriesSynced(result.tournament.name, result.teams.length, result.playerCount))
+      refreshStorageEstimate(records)
+    } catch (syncError) {
+      setStatus('')
+      setError(syncError?.message || copy.saveFailed)
+    } finally {
+      setSeriesSyncing(false)
+    }
+  }
+
+  const syncNoticeKey = syncNotice
+    ? `${syncNotice.tone || 'info'}:${syncNotice.title || ''}:${syncNotice.message || ''}`
+    : ''
+  const showSyncNotice = Boolean(syncNoticeKey && syncNoticeKey !== dismissedSyncNotice)
+
   return (
     <main className={styles.page}>
       <div className={styles.gridLayer} />
@@ -1436,14 +1533,67 @@ export default function TeamLibraryPage({
         onChange={importLogoFolder}
       />
 
+      <section className={styles.seriesBar}>
+        <div className={styles.seriesIdentity}>
+          <span>{copy.series}</span>
+          <select
+            value={activeSeriesId}
+            disabled={seriesSyncing || !seriesRegistry.series.length}
+            onChange={event => changeActiveSeries(event.target.value)}
+          >
+            <option value="">{copy.allSeries}</option>
+            {seriesRegistry.series.map(series => (
+              <option key={series.id} value={series.id}>
+                {series.name} · {series.teamIds.length}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className={styles.seriesMeta}>
+          {activeSeries ? (
+            <>
+              <strong>{copy.seriesTeamCount(scopedTeams.length, libraryPlayerCount)}</strong>
+              <button
+                type="button"
+                onClick={resyncActiveSeries}
+                disabled={seriesSyncing || !activeSeries.packageId}
+              >
+                {seriesSyncing ? copy.seriesSyncing : copy.seriesResync}
+              </button>
+            </>
+          ) : (
+            <span>{copy.allSeriesHint}</span>
+          )}
+        </div>
+      </section>
+
+      {showSyncNotice && (
+        <div className={`${styles.notice} ${syncNotice.tone === 'error' ? styles.noticeError : ''}`} role="status">
+          <div>
+            <strong>{syncNotice.title}</strong>
+            <span>{syncNotice.message}</span>
+          </div>
+          <button
+            type="button"
+            aria-label={copy.close}
+            onClick={() => {
+              setDismissedSyncNotice(syncNoticeKey)
+              onDismissSyncNotice?.()
+            }}
+          >
+            ×
+          </button>
+        </div>
+      )}
+
       <section className={styles.contextGrid}>
         <section className={styles.contextPanel}>
           <header className={styles.contextPanelHeader}>
             <span>{copy.teamAssets}</span>
-            <strong>{teams.length}</strong>
+            <strong>{scopedTeams.length}</strong>
           </header>
           <div className={styles.contextStats}>
-            <div><span>{copy.teams}</span><strong>{teams.length}</strong></div>
+            <div><span>{copy.teams}</span><strong>{scopedTeams.length}</strong></div>
             <div><span>{copy.playersLabel}</span><strong>{libraryPlayerCount}</strong></div>
             <div><span>{copy.suspectedDuplicates}</span><strong>{duplicateGroups.length}</strong></div>
           </div>
@@ -1639,7 +1789,7 @@ export default function TeamLibraryPage({
         <aside className={styles.libraryRail}>
           <header className={styles.libraryRailHeader}>
             <span>{copy.teamAssets}</span>
-            <strong>{visibleTeams.length} / {teams.length}</strong>
+            <strong>{visibleTeams.length} / {scopedTeams.length}</strong>
           </header>
           <label className={styles.searchField}>
             <span>{copy.search}</span>
@@ -1656,13 +1806,13 @@ export default function TeamLibraryPage({
 
           <div className={styles.teamList}>
             {loading && <div className={styles.emptyState}>{copy.library}...</div>}
-            {!loading && !teams.length && (
+            {!loading && !scopedTeams.length && (
               <div className={`${styles.emptyState} ${styles.railEmptyState}`}>
                 <strong>{copy.railEmpty}</strong>
                 <span>{copy.railEmptyBody}</span>
               </div>
             )}
-            {!loading && teams.length > 0 && !visibleTeams.length && (
+            {!loading && scopedTeams.length > 0 && !visibleTeams.length && (
               <div className={styles.emptyState}>{copy.noResults}</div>
             )}
             {renderedTeams.map(team => {

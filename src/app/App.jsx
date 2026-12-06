@@ -16,6 +16,7 @@ import {
 } from '../project/projectStorage'
 import { publishProgramState, publishProjectState } from '../project/projectSync'
 import { applyThemeTokens } from '../theme/themeTokens'
+import { getSeriesFormatLabel } from '../match/seriesFormat'
 import { OW_MAP_OPTIONS } from '../data/overwatch'
 import { CONSOLE_SELECTOR_ITEMS, SCENE_REGISTRY, getConsoleSceneById, getSceneById } from '../scenes/registry'
 import { getBundleDisplay, getSceneDisplay } from '../scenes/sceneCopy'
@@ -43,6 +44,11 @@ import {
   resetProjectForNewMatchPackage,
   parseMatchPackage
 } from '../team-library/matchPackage'
+import {
+  clearTournamentPackageQuery,
+  getTournamentPackageIdFromLocation,
+  syncTournamentFromPackageId
+} from '../team-library/tournamentSync'
 import styles from './App.module.css'
 
 const TeamLibraryPage = lazy(() => import('../team-library/TeamLibraryPage'))
@@ -670,6 +676,9 @@ function ConsoleApp({ route, onNavigateRoute, onRouteBlockerChange }) {
   const [undoStack, setUndoStack] = useState([])
   const [appDialog, setAppDialog] = useState(null)
   const [matchPackageNotice, setMatchPackageNotice] = useState(null)
+  const [tournamentSyncNotice, setTournamentSyncNotice] = useState(null)
+  const [libraryRefreshToken, setLibraryRefreshToken] = useState(0)
+  const tournamentSyncStartedRef = useRef(false)
   const [projectSaveFailed, setProjectSaveFailed] = useState(false)
   const [programSaveFailed, setProgramSaveFailed] = useState(false)
   const [workspaceMode, setWorkspaceMode] = useState('production')
@@ -706,6 +715,46 @@ function ConsoleApp({ route, onNavigateRoute, onRouteBlockerChange }) {
   const overlayUrl = getOverlayUrl(project)
   const statusOptions = getStatusOptions(copy)
   const showRightRailControls = workspaceMode === 'production'
+
+  // WTC 「导播台」按钮会带着 ?tournament=<packageId>#library 打开 OWBT。
+  // 只执行一次：导入到本地素材仓库后清理地址栏，避免 OBS 刷新重复导入。
+  useEffect(() => {
+    if (tournamentSyncStartedRef.current) return undefined
+    const packageId = getTournamentPackageIdFromLocation()
+    if (!packageId) return undefined
+
+    tournamentSyncStartedRef.current = true
+    syncTournamentFromPackageId(packageId)
+      .then(result => {
+        setTournamentSyncNotice({
+          tone: 'success',
+          title: language === 'en'
+            ? `${result.tournament.name} synced`
+            : `${result.tournament.name} 已同步`,
+          message: language === 'en'
+            ? `${result.teams.length} teams and ${result.playerCount} players were imported into the asset library.`
+            : `已导入 ${result.teams.length} 支队伍、${result.playerCount} 名选手到素材仓库。`
+        })
+        setLibraryRefreshToken(previous => previous + 1)
+        if (getAppRoute() !== APP_ROUTES.LIBRARY) {
+          onNavigateRoute(APP_ROUTES.LIBRARY)
+        }
+      })
+      .catch(error => {
+        setTournamentSyncNotice({
+          tone: 'error',
+          title: language === 'en' ? 'WTC sync failed' : 'WTC 系列赛同步失败',
+          message: error?.message || (language === 'en'
+            ? 'The WTC package could not be loaded. Local data was not changed.'
+            : '导播包加载失败，本地素材未被修改。')
+        })
+      })
+      .finally(() => {
+        clearTournamentPackageQuery()
+      })
+
+    return undefined
+  }, [language, onNavigateRoute])
 
   useEffect(() => {
     consoleScreenRef.current = consoleScreen
@@ -1494,6 +1543,9 @@ function ConsoleApp({ route, onNavigateRoute, onRouteBlockerChange }) {
             onBack={closeTeamLibrary}
             onRouteBlockerChange={onRouteBlockerChange}
             onUpdateProject={updateProject}
+            refreshToken={libraryRefreshToken}
+            syncNotice={tournamentSyncNotice}
+            onDismissSyncNotice={() => setTournamentSyncNotice(null)}
           />
         </Suspense>
       </LibraryLoadBoundary>
@@ -1644,7 +1696,7 @@ function ConsoleApp({ route, onNavigateRoute, onRouteBlockerChange }) {
           </div>
           <div className={styles.statBox}>
             <span>{copy.ft}</span>
-            <strong>FT{project.currentMatch.ft}</strong>
+            <strong>{getSeriesFormatLabel(project.currentMatch)}</strong>
           </div>
           <div className={styles.statBox}>
             <span>{copy.map}</span>

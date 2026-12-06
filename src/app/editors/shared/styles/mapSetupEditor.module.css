@@ -1,4 +1,4 @@
-﻿/* === Map setup editor === */
+/* === Map setup editor === */
 
 .mapSetupDesk {
   container-type: inline-size;
@@ -864,7 +864,7 @@
 
 .mapBanTeamCard {
   display: grid;
-  grid-template-rows: 42px minmax(0, 1fr);
+  grid-template-rows: 42px repeat(2, auto);
   gap: 8px;
   min-width: 0;
   border: 1px solid rgba(255,77,77,0.16);
@@ -904,6 +904,29 @@
   justify-content: flex-end;
   color: var(--theme-primary);
   padding-left: 14px;
+}
+
+.mapBanSlot {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  border: 1px solid rgba(255,77,77,0.12);
+  background: rgba(0,0,0,0.14);
+  padding: 6px;
+}
+
+.mapBanSlotEmpty {
+  opacity: 0.62;
+}
+
+.mapBanSlotLabel {
+  overflow: hidden;
+  color: rgba(255,255,255,0.44);
+  font-size: 9px;
+  font-weight: 950;
+  letter-spacing: 0.12em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .mapBanFields {

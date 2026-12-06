@@ -1,9 +1,7 @@
-export const FT_OPTIONS = [
-  { value: 1, label: 'FT1', maps: 'FT1' },
-  { value: 2, label: 'FT2', maps: 'FT2' },
-  { value: 3, label: 'FT3', maps: 'FT3' },
-  { value: 4, label: 'FT4', maps: 'FT4' }
-]
+import { SERIES_FORMAT_OPTIONS } from './seriesFormat'
+
+// 兼容旧命名：下拉框统一使用字符串 key（FT1 / FT2 / BO2 / FT3 / FT4）。
+export const FT_OPTIONS = SERIES_FORMAT_OPTIONS
 
 export const MATCH_STATUS_OPTIONS = [
   { value: 'pending', label: '未开始', enLabel: 'Pending' },
@@ -23,6 +21,7 @@ export const createDefaultMatch = () => ({
   id: 'match-default',
   name: 'Showmatch',
   stage: 'Regular Season',
+  seriesFormat: 'FT3',
   ft: 3,
   status: 'pending',
 

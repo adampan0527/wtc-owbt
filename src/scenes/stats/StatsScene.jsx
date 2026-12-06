@@ -1,5 +1,6 @@
 import { getBroadcastCompetitionName } from '../../project/branding'
 import { getCurrentTeams } from '../../project/projectUtils'
+import { getSeriesFormatLabel } from '../../match/seriesFormat'
 import {
   CORE_STATS,
   formatDataMinutes,
@@ -299,7 +300,7 @@ export default function StatsScene({ project }) {
               <div className={styles.vsCore}>
                 <span>Team To Team</span>
                 <strong>VS</strong>
-                <em>FT{match.ft || 3}</em>
+                <em>{getSeriesFormatLabel(match)}</em>
               </div>
               <TeamSide team={teamB} side="right" score={match.score?.teamB} />
             </section>

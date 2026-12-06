@@ -461,7 +461,8 @@ const MAP_EDITOR_COPY = {
     aFirst: 'A 先',
     bFirst: 'B 先',
     teamABan: 'A 队 BAN',
-    teamBBan: 'B 队 BAN'
+    teamBBan: 'B 队 BAN',
+    banSlot: index => `BAN ${index}`
   },
   en: {
     matchControl: 'Match Control',
@@ -507,7 +508,8 @@ const MAP_EDITOR_COPY = {
     aFirst: 'A First',
     bFirst: 'B First',
     teamABan: 'Team A BAN',
-    teamBBan: 'Team B BAN'
+    teamBBan: 'Team B BAN',
+    banSlot: index => `BAN ${index}`
   }
 }
 

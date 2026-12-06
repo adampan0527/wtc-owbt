@@ -1,6 +1,7 @@
 import { getBroadcastCompetitionName, getEventLogo } from '../../project/branding'
 import { OW_HERO_BY_ID, OW_MAP_BY_ID } from '../../data/overwatch'
 import { getCurrentTeams, getStartingPlayers } from '../../project/projectUtils'
+import { getSeriesFormatLabel } from '../../match/seriesFormat'
 import SponsorLockup from '../shared/SponsorLockup'
 import styles from './CastersScene.module.css'
 
@@ -262,7 +263,7 @@ export default function CastersScene({ project }) {
             </div>
             <div>
               <span>Format</span>
-              <strong>FT{match.ft || 3}</strong>
+              <strong>{getSeriesFormatLabel(match)}</strong>
             </div>
           </div>
 

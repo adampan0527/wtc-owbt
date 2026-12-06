@@ -1,10 +1,11 @@
-﻿import { OW_MAP_OPTIONS } from '../../../data/overwatch'
+import { OW_MAP_OPTIONS } from '../../../data/overwatch'
 import { useState } from 'react'
 import { FT_OPTIONS } from '../../../match/defaultMatch'
+import { getSeriesFormatKey, getSeriesFormatPatch } from '../../../match/seriesFormat'
 import { DEFAULT_THEME } from '../../../theme/defaultTheme'
 import styles from '../shared/SceneEditor.styles.js'
 import { Field, Panel } from '../shared/editorControls'
-import { ensureSceneSettings, getMapLabel, getSceneSettings, getTeam } from '../shared/editorHelpers'
+import { ensureMapLineup, ensureSceneSettings, getMapLabel, getSceneSettings, getTeam } from '../shared/editorHelpers'
 
 function UpNextDisplaySwitch({ label, checked, language, onChange }) {
   const stateLabel = language === 'zh'
@@ -195,13 +196,14 @@ function MatchupEditor({ project, copy, text, language, statusOptions, onUpdateP
 
             <Field label={copy.ft}>
               <select
-                value={project.currentMatch.ft}
+                value={getSeriesFormatKey(project.currentMatch)}
                 onChange={event => onUpdateProject(draft => {
-                  draft.currentMatch.ft = Number(event.target.value)
+                  Object.assign(draft.currentMatch, getSeriesFormatPatch(event.target.value))
+                  ensureMapLineup(draft)
                 })}
               >
                 {FT_OPTIONS.map(option => (
-                  <option key={option.value} value={option.value}>{option.label}</option>
+                  <option key={option.key} value={option.key}>{option.label}</option>
                 ))}
               </select>
             </Field>

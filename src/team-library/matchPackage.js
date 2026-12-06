@@ -1,4 +1,5 @@
 import { getStartingFiveForTeam } from '../app/editors/roster/rosterEditorUtils'
+import { getSeriesMapCount } from '../match/seriesFormat'
 import { getLibraryTeamIdentity, normalizeLibraryTeam } from './teamLibraryModel'
 
 export const MATCH_PACKAGE_SCHEMA_VERSION = 'owbt-match-package-v1'
@@ -331,7 +332,7 @@ const resetGraphicMatchData = graphics => {
 
 export const resetProjectForNewMatchPackage = draft => {
   const match = draft.currentMatch || (draft.currentMatch = {})
-  const totalMaps = Math.max(1, (Number(match.ft) || 3) * 2 - 1)
+  const totalMaps = Math.max(1, getSeriesMapCount(match))
   const previousLineup = Array.isArray(match.mapLineup) ? match.mapLineup : []
   const mapLineup = Array.from({ length: totalMaps }, (_, index) => resetMapEntry(previousLineup[index]))
 

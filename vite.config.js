@@ -9,7 +9,15 @@ export default defineConfig({
   server: {
     host: '127.0.0.1',
     port: 4174,
-    strictPort: true
+    strictPort: true,
+    // 本地联调：OWBT 与 WTC 分开跑端口时，导播包接口仍走同源 /api。
+    // 生产环境由 owbt.globetrotters.cn 的 nginx 反代 /api/broadcast/ 到主站。
+    proxy: {
+      '/api': {
+        target: globalThis.process?.env?.WTC_DEV_ORIGIN || 'http://127.0.0.1:3000',
+        changeOrigin: true
+      }
+    }
   },
   build: {
     rollupOptions: {

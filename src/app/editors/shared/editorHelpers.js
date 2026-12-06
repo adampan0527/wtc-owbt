@@ -5,9 +5,15 @@ import {
   OW_MAPS_BY_MODE,
   OW_ROLE_BY_ID
 } from '../../../data/overwatch'
+import {
+  getSeriesMapCount as getFormatMapCount,
+  getSeriesMapTotal as getFormatMapTotal
+} from '../../../match/seriesFormat'
 
 const BAN_ROLE_OPTIONS = ['tank', 'damage', 'support']
 const DEFAULT_BAN_ENTRY = 'damage/tbd'
+// 每支队伍每张图可禁用的英雄数（v0.2.3 之前只有 1 个）。
+const MAX_BAN_SLOTS = 2
 
 const parseBanEntry = entry => {
   const raw = Array.isArray(entry) ? entry[0] : entry
@@ -26,11 +32,27 @@ const buildBanEntry = (role, hero) => `${role || 'damage'}/${hero || 'tbd'}`
 
 const normalizeBanList = bans => (
   (Array.isArray(bans) ? bans : [])
+    .slice(0, MAX_BAN_SLOTS)
     .filter(entry => {
       const parsed = parseBanEntry(entry)
       return parsed.hero && parsed.hero !== 'tbd'
     })
 )
+
+const getBanSlots = bans => Array.from(
+  { length: MAX_BAN_SLOTS },
+  (_, index) => parseBanEntry(bans?.[index] ?? DEFAULT_BAN_ENTRY)
+)
+
+const setBanSlot = (bans, slot, entry) => {
+  const index = Math.max(0, Math.min(MAX_BAN_SLOTS - 1, Number(slot) || 0))
+  const next = Array.from(
+    { length: MAX_BAN_SLOTS },
+    (_, slotIndex) => bans?.[slotIndex] ?? DEFAULT_BAN_ENTRY
+  )
+  next[index] = entry
+  return next
+}
 
 const getTeam = (project, side) => {
   const teamId = project.currentMatch?.[`${side}Id`]
@@ -78,24 +100,13 @@ const getTeamLabel = (team, fallback) => {
   return `${team.shortName || fallback} / ${team.name || fallback}`
 }
 
-const getSeriesMapCount = ft => {
-  const value = Number(ft) || 3
-  return value * 2 - 1
-}
+const getSeriesMapCount = match => getFormatMapCount(match)
 
-const isDrawMap = map => String(map?.winnerSide || map?.winner || '').trim().toUpperCase() === 'DRAW'
+const isDrawMap = map => ['DRAW', 'TIE'].includes(
+  String(map?.winnerSide || map?.winner || '').trim().toUpperCase()
+)
 
-const getSeriesMapTotal = (ft, mapLineup) => {
-  const baseTotal = getSeriesMapCount(ft)
-  if (!Array.isArray(mapLineup) || !mapLineup.length) return baseTotal
-
-  let total = baseTotal
-  for (let index = 0; index < Math.min(mapLineup.length, total); index += 1) {
-    if (isDrawMap(mapLineup[index])) total += 1
-  }
-
-  return total
-}
+const getSeriesMapTotal = (match, mapLineup) => getFormatMapTotal(match, mapLineup)
 
 const getMapEntryFromId = mapId => {
   const map = mapId ? (OW_MAP_BY_ID[mapId] || OW_MAP_OPTIONS[0]) : null
@@ -131,7 +142,7 @@ const getMapLineupEntry = (match, index) => {
 
 const ensureMapLineup = draft => {
   if (!Array.isArray(draft.currentMatch.mapLineup)) draft.currentMatch.mapLineup = []
-  const totalMaps = getSeriesMapTotal(draft.currentMatch.ft, draft.currentMatch.mapLineup)
+  const totalMaps = getSeriesMapTotal(draft.currentMatch, draft.currentMatch.mapLineup)
 
   while (draft.currentMatch.mapLineup.length < totalMaps) {
     draft.currentMatch.mapLineup.push(getMapEntryFromId(''))
@@ -154,15 +165,20 @@ const updateMapLineupEntry = (draft, index, patch) => {
 }
 
 const setCurrentMapIndex = (draft, index) => {
-  const totalMaps = getSeriesMapTotal(draft.currentMatch.ft, draft.currentMatch.mapLineup)
+  // 切换赛制后先把地图条数收敛到新赛制，再计算当前图 / 比分，
+  // 避免 BO2 仍按旧 Bo5 的 5 张图统计。
+  ensureMapLineup(draft)
+  const totalMaps = getSeriesMapTotal(draft.currentMatch, draft.currentMatch.mapLineup)
   const nextIndex = Math.max(1, Math.min(totalMaps, Number(index) || 1))
   const entry = getMapLineupEntry(draft.currentMatch, nextIndex - 1)
 
   draft.currentMatch.currentMapIndex = nextIndex
   draft.currentMatch.currentRoundLabel = `MAP ${nextIndex}`
   draft.currentMatch.currentMapId = entry.mapId || ''
-  draft.currentMatch.bansA = normalizeBanList(entry.bansA)
-  draft.currentMatch.bansB = normalizeBanList(entry.bansB)
+  // 保留两个槽位的原始顺序（空槽位用 damage/tbd 占位），
+  // 这样导播在“实时 Ban”面板里清掉第 1 个 Ban 不会把第 2 个顶上来。
+  draft.currentMatch.bansA = (Array.isArray(entry.bansA) ? entry.bansA : []).slice(0, MAX_BAN_SLOTS)
+  draft.currentMatch.bansB = (Array.isArray(entry.bansB) ? entry.bansB : []).slice(0, MAX_BAN_SLOTS)
   draft.currentMatch.banOrderMode = entry.banOrderMode || 'A_FIRST'
   draft.currentMatch.hud = {
     ...(draft.currentMatch.hud || {}),
@@ -186,9 +202,12 @@ const getHeroOptionsByRole = role => OW_HEROES_BY_ROLE[role || 'damage'] || []
 export {
   BAN_ROLE_OPTIONS,
   DEFAULT_BAN_ENTRY,
+  MAX_BAN_SLOTS,
   parseBanEntry,
   buildBanEntry,
   normalizeBanList,
+  getBanSlots,
+  setBanSlot,
   getTeam,
   getSceneSettings,
   ensureSceneSettings,

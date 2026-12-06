@@ -1,6 +1,7 @@
 import { OW_MAP_BY_ID } from '../../data/overwatch'
 import { getCurrentTeams } from '../../project/projectUtils'
 import { getBroadcastCompetitionName } from '../../project/branding'
+import { getSeriesFormatLabel } from '../../match/seriesFormat'
 import SponsorLockup from '../shared/SponsorLockup'
 import styles from './MatchupScene.module.css'
 
@@ -103,7 +104,7 @@ export default function MatchupScene({ project }) {
   const infoItems = [
     settings.showStage !== false ? { label: copy.stage, value: match.stage } : null,
     { label: copy.round, value: match.currentRoundLabel },
-    settings.showFt !== false ? { label: copy.series, value: `FT${match.ft || 3}` } : null,
+    settings.showFt !== false ? { label: copy.series, value: getSeriesFormatLabel(match) } : null,
     shouldShowMap ? { label: copy.map, value: mapName || match.currentMapId } : null,
     shouldShowMap ? { label: copy.mode, value: modeName } : null
   ].filter(Boolean).slice(0, 4)
@@ -149,7 +150,7 @@ export default function MatchupScene({ project }) {
 
           <div className={styles.centerPanel}>
             <div className={styles.vsBox}>VS</div>
-            <div className={styles.seriesTag}>FT{match.ft || 3}</div>
+            <div className={styles.seriesTag}>{getSeriesFormatLabel(match)}</div>
           </div>
 
           <TeamPanel team={teamB} side="right" score={match.score?.teamB ?? 0} />

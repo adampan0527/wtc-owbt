@@ -1,4 +1,4 @@
-﻿/* === Live HUD editor === */
+/* === Live HUD editor === */
 
 .liveDesk {
   display: grid;
@@ -287,12 +287,32 @@
 
 .liveBanPanel {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 6px;
   align-items: stretch;
   border: 1px solid rgba(255,77,77,0.18);
   background: rgba(255,77,77,0.055);
   padding: 6px;
+}
+
+.liveBanSlotRow {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: 62px minmax(78px, 0.7fr) minmax(112px, 1.3fr) auto;
+  gap: 6px;
+  align-items: stretch;
+}
+
+.liveBanSlotLabel {
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  color: rgba(255,255,255,0.52);
+  font-size: 9px;
+  font-weight: 950;
+  letter-spacing: 0.08em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .liveBanPanelActive {

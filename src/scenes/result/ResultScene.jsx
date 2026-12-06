@@ -1,5 +1,6 @@
 import { getBroadcastCompetitionName, getEventLogo } from '../../project/branding'
 import { getCurrentTeams, getTeamById } from '../../project/projectUtils'
+import { getSeriesFormatLabel, isDrawSeriesAllowed } from '../../match/seriesFormat'
 import SponsorLockup from '../shared/SponsorLockup'
 
 const PRIMARY = 'var(--theme-primary)'
@@ -72,10 +73,13 @@ export default function ResultScene({ project }) {
   const eventName = getBroadcastCompetitionName(project)
   const eventLogo = getEventLogo(project)
   const topLabel = clean(settings.title) || 'WINNER'
-  const winnerName = winner ? getTeamName(winner, 'WINNER') : 'RESULT PENDING'
+  const isDraw = !winner
+    && isDrawSeriesAllowed(match)
+    && Number(match.score?.teamA || 0) === Number(match.score?.teamB || 0)
+  const winnerName = winner ? getTeamName(winner, 'WINNER') : isDraw ? 'DRAW' : 'RESULT PENDING'
   const winnerLogo = winner ? getTeamLogo(winner) : '/OW.svg'
   const scoreLine = `${match.score?.teamA ?? 0} : ${match.score?.teamB ?? 0}`
-  const note = `FT${match.ft || 3} // ${scoreLine}`
+  const note = `${getSeriesFormatLabel(match)} // ${scoreLine}`
 
   return (
     <div

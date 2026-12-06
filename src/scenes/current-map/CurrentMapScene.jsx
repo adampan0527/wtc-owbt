@@ -6,17 +6,17 @@ import {
 } from '../../data/overwatch'
 import { getCurrentTeams } from '../../project/projectUtils'
 import { getBroadcastCompetitionName } from '../../project/branding'
+import {
+  getSeriesFormat,
+  getSeriesFormatLabel,
+  getSeriesMapTotal
+} from '../../match/seriesFormat'
 import styles from './CurrentMapScene.module.css'
 
 const clean = value => String(value || '').trim()
 const upper = value => clean(value).toUpperCase()
 
-const getMapCount = match => {
-  const base = (Number(match?.ft) || 3) * 2 - 1
-  const draws = (match?.mapLineup || []).slice(0, base)
-    .filter(entry => ['DRAW', 'TIE'].includes(upper(entry?.winnerSide || entry?.winner))).length
-  return base + draws
-}
+const getMapCount = match => getSeriesMapTotal(match, match?.mapLineup)
 
 const normalizeMap = entry => {
   const source = OW_MAP_BY_ID[entry?.mapId || entry?.id] || null
@@ -34,7 +34,7 @@ const normalizeMap = entry => {
 }
 
 const getBanHero = entry => {
-  const raw = clean(Array.isArray(entry) ? entry[0] : entry).toLowerCase()
+  const raw = clean(entry).toLowerCase()
   const heroId = raw.includes('/') ? raw.split('/')[1] : raw
   if (!heroId || heroId === 'tbd') return null
   const hero = OW_HERO_BY_ID[heroId]
@@ -43,6 +43,15 @@ const getBanHero = entry => {
     icon: hero?.icon || '/OW.svg'
   }
 }
+
+const getBanHeroes = entry => (
+  (Array.isArray(entry) ? entry.slice(0, 2) : [entry])
+    .map((item, slot) => {
+      const hero = getBanHero(item)
+      return hero ? { ...hero, slot } : null
+    })
+    .filter(Boolean)
+)
 
 const getTeamTag = (side, teams) => {
   if (side === 'DRAW') return 'DRAW'
@@ -111,12 +120,9 @@ function MapCard({ map, index, currentIndex, teams, match, metaDisplayMode, banD
   const status = completed ? 'COMPLETED' : current ? 'UP NEXT' : 'TBD'
   const emptyStateLabel = current ? 'AWAITING MAP SELECTION' : 'MAP TBD'
   const hasOwnBans = map.bansA.length > 0 || map.bansB.length > 0
-  const banA = getBanHero(hasOwnBans ? map.bansA : current ? match.bansA : [])
-  const banB = getBanHero(hasOwnBans ? map.bansB : current ? match.bansB : [])
-  const showBans = banDisplayMode === 'SHOW' && map.id && (completed || current) && (banA || banB)
-  const banOrderMode = map.banOrderMode || upper(match.banOrderMode) || 'A_FIRST'
-  const orderA = banOrderMode === 'B_FIRST' ? '2ND' : '1ST'
-  const orderB = banOrderMode === 'B_FIRST' ? '1ST' : '2ND'
+  const bansA = getBanHeroes(hasOwnBans ? map.bansA : current ? match.bansA : [])
+  const bansB = getBanHeroes(hasOwnBans ? map.bansB : current ? match.bansB : [])
+  const showBans = banDisplayMode === 'SHOW' && map.id && (completed || current) && (bansA.length > 0 || bansB.length > 0)
   const teamATag = getTeamTag('A', teams) || 'TEAM A'
   const teamBTag = getTeamTag('B', teams) || 'TEAM B'
   const decisionSide = showWinner ? map.winner : showPicker ? map.picker : ''
@@ -166,8 +172,27 @@ function MapCard({ map, index, currentIndex, teams, match, metaDisplayMode, banD
         )}
         {showBans && (
           <div className={styles.banRail}>
-            {banA && <BanCard tag={teamATag} ban={banA} order={orderA} />}
-            {banB && <BanCard tag={teamBTag} ban={banB} order={orderB} alignRight />}
+            <div className={styles.banSide}>
+              {bansA.map(ban => (
+                <BanCard
+                  key={`ban-a-${ban.id}-${ban.slot}`}
+                  tag={teamATag}
+                  ban={ban}
+                  order={`BAN ${ban.slot + 1}`}
+                />
+              ))}
+            </div>
+            <div className={`${styles.banSide} ${styles.banSideRight}`}>
+              {bansB.map(ban => (
+                <BanCard
+                  key={`ban-b-${ban.id}-${ban.slot}`}
+                  tag={teamBTag}
+                  ban={ban}
+                  order={`BAN ${ban.slot + 1}`}
+                  alignRight
+                />
+              ))}
+            </div>
           </div>
         )}
         <div className={styles.visualShade} />
@@ -274,6 +299,7 @@ export default function CurrentMapScene({ project }) {
   const teams = getCurrentTeams(project)
   const poolMode = upper(settings.displayMode || settings.mapPoolDisplayMode) === 'OVERVIEW'
   const competition = getBroadcastCompetitionName(project)
+  const seriesFormat = getSeriesFormat(match)
 
   return (
     <div className={styles.scene}>
@@ -300,11 +326,11 @@ export default function CurrentMapScene({ project }) {
               <span />
               <div>
                 <strong>MATCH FORMAT</strong>
-                <em>FIRST TO</em>
+                <em>{seriesFormat.allowDraw ? 'TOTAL MAPS' : 'FIRST TO'}</em>
               </div>
             </div>
             <div className={styles.formatValue}>
-              <strong>FT{Number(match.ft) || 3}</strong>
+              <strong>{getSeriesFormatLabel(match)}</strong>
             </div>
           </aside>
         </section>

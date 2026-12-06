@@ -2,6 +2,7 @@ import styles from '../shared/SceneEditor.styles.js'
 import { getPostEditorCopy } from '../shared/editorCopy'
 import { Field, Panel, Stepper, ToggleField } from '../shared/editorControls'
 import { ensureSceneSettings, getSceneSettings, getTeam } from '../shared/editorHelpers'
+import { isDrawSeriesAllowed } from '../../../match/seriesFormat'
 
 function ResultEditor({ project, copy, text, language, onUpdateProject }) {
   const postText = getPostEditorCopy(language)
@@ -11,6 +12,9 @@ function ResultEditor({ project, copy, text, language, onUpdateProject }) {
   const scoreA = Number(project.currentMatch.score.teamA) || 0
   const scoreB = Number(project.currentMatch.score.teamB) || 0
   const winnerTeam = scoreA > scoreB ? teamA : scoreB > scoreA ? teamB : null
+  const drawLabel = language === 'zh' ? '平局' : 'Draw'
+  const winnerLabel = winnerTeam?.name
+    || (scoreA === scoreB && isDrawSeriesAllowed(project.currentMatch) ? drawLabel : '')
   const scoreLine = `${scoreA} : ${scoreB}`
 
   const updateScore = (side, value) => {
@@ -38,7 +42,7 @@ function ResultEditor({ project, copy, text, language, onUpdateProject }) {
         <div className={styles.resultOutputHeader}>
           <div className={styles.showFlowStatusStrip}>
             <span>{text.winner}</span>
-            <strong>{winnerTeam?.name || text.empty}</strong>
+            <strong>{winnerLabel || text.empty}</strong>
           </div>
           <div className={styles.showFlowStatusStrip}>
             <span>{postText.resultSource}</span>

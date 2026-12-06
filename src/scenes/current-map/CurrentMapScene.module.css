@@ -41,8 +41,8 @@
 .singleSequence .decisionCopy span { font-size:9px; }
 .singleSequence .decisionCopy strong { margin-top:7px; font-size:28px; }
 .singleSequence .banRail { right:16px; bottom:16px; left:16px; }
-.singleSequence .banChip { width:112px; border-top-width:4px; }
-.singleSequence .banHeroIcon { width:112px; height:112px; }
+.singleSequence .banChip { width:92px; border-top-width:4px; }
+.singleSequence .banHeroIcon { width:92px; height:92px; }
 .singleSequence .banHeroIcon>strong { min-width:42px; padding:6px 7px; font-size:11px; }
 .singleSequence .banTeam { height:36px; }
 .singleSequence .banTeam>span { font-size:12px; }
@@ -89,11 +89,13 @@
 .decisionCopy strong { display:block; overflow:hidden; margin-top:6px; color:var(--decision-color); font-size:22px; font-weight:950; line-height:1; letter-spacing:.08em; text-overflow:ellipsis; white-space:nowrap; }
 .pickBadge { background:linear-gradient(105deg,var(--theme-primary-soft),rgba(5,5,5,.82) 56%); }
 .drawBadge { --decision-color:var(--theme-muted-text) !important; }
-.banRail { position:absolute; right:14px; bottom:14px; left:14px; z-index:4; display:flex; justify-content:space-between; gap:10px; pointer-events:none; }
-.banChip { width:88px; min-width:0; border:1px solid rgba(255,255,255,.12); border-top:3px solid var(--theme-primary); background:rgba(5,5,5,.88); box-shadow:0 10px 24px rgba(0,0,0,.42); backdrop-filter:blur(6px); }
+.banRail { position:absolute; right:14px; bottom:14px; left:14px; z-index:4; display:flex; justify-content:space-between; align-items:flex-end; gap:8px; pointer-events:none; }
+.banSide { display:flex; min-width:0; align-items:flex-end; gap:5px; }
+.banSideRight { justify-content:flex-end; }
+.banChip { width:64px; min-width:0; border:1px solid rgba(255,255,255,.12); border-top:3px solid var(--theme-primary); background:rgba(5,5,5,.88); box-shadow:0 10px 24px rgba(0,0,0,.42); backdrop-filter:blur(6px); }
 .banChipRight { text-align:right; }
 .banHeroIcon { display:grid; place-items:center; overflow:hidden; background:rgba(255,255,255,.06); }
-.banHeroIcon { position:relative; width:88px; height:88px; background:var(--theme-primary-soft); }
+.banHeroIcon { position:relative; width:64px; height:64px; background:var(--theme-primary-soft); }
 .banHeroIcon>strong { position:absolute; top:0; left:0; min-width:34px; background:var(--theme-primary); color:#080808; padding:5px 6px; font-size:10px; font-weight:950; line-height:1; letter-spacing:.03em; text-align:center; }
 .banChipRight .banHeroIcon>strong { right:0; left:auto; }
 .banHeroIcon img { width:100%; height:100%; object-fit:cover; }
@@ -112,14 +114,14 @@
 .compactSequence .decisionCopy span { font-size:7px; }
 .compactSequence .decisionCopy strong { margin-top:5px; font-size:16px; }
 .compactSequence .banRail { right:7px; bottom:9px; left:7px; gap:5px; }
-.compactSequence .banChip { width:68px; }
-.compactSequence .banHeroIcon { width:68px; height:68px; }
+.compactSequence .banChip { width:48px; }
+.compactSequence .banHeroIcon { width:48px; height:48px; }
 .compactSequence .banHeroIcon>strong { min-width:27px; padding:4px 5px; font-size:8px; }
 .compactSequence .banTeam { height:27px; padding:0 2px; }
 .compactSequence .banTeam>span { font-size:9px; }
 .denseSequence .banRail { right:5px; bottom:7px; left:5px; gap:3px; }
-.denseSequence .banChip { width:60px; }
-.denseSequence .banHeroIcon { width:60px; height:60px; }
+.denseSequence .banChip { width:42px; }
+.denseSequence .banHeroIcon { width:42px; height:42px; }
 .denseSequence .banHeroIcon>strong { min-width:24px; padding:4px; font-size:7px; }
 .denseSequence .banTeam { height:24px; padding:0 1px; }
 .denseSequence .banTeam>span { font-size:8px; }
