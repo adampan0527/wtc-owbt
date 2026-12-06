@@ -275,6 +275,11 @@ function CurrentMapEditor({ project, copy, text, language, activeSection = 'pool
                       <option key={option.key} value={option.key}>{option.label}</option>
                     ))}
                   </select>
+                  {seriesFormatKey === 'BO2' && (
+                    <small className={styles.formatHint}>
+                      {language === 'zh' ? '打满 2 局，1:1 允许平局' : 'Two maps; 1:1 draw allowed'}
+                    </small>
+                  )}
                 </Field>
 
                 <Field label={text.currentMapIndex}>
