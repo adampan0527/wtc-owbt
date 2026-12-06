@@ -817,6 +817,7 @@ export default function TeamLibraryPage({
         })
       })
       setTeams(nextTeams)
+      updateSeriesTeamIds(id => (id === deletedLibraryId ? '' : id))
       setSelectedIds(previous => previous.filter(id => id !== deleteTarget.id))
       setCopiedPackageSignature('')
       if (activeTeamId === deleteTarget.id) {
@@ -1408,6 +1409,7 @@ export default function TeamLibraryPage({
       }, { skipUndo: true })
 
       setTeams(nextTeams)
+      updateSeriesTeamIds(teamId => removedToKeeper.get(teamId) || teamId)
       setSelectedIds(previous => [...new Set(previous.map(teamId => (
         removedToKeeper.get(teamId) || teamId
       )))].slice(0, MATCH_PACKAGE_TEAM_COUNT))
@@ -1428,6 +1430,18 @@ export default function TeamLibraryPage({
       console.error('[OWBT] Failed to merge duplicate library teams:', mergeError)
       setError(copy.saveFailed)
     }
+  }
+
+  const updateSeriesTeamIds = mapper => {
+    const nextRegistry = {
+      ...seriesRegistry,
+      series: seriesRegistry.series.map(series => ({
+        ...series,
+        teamIds: [...new Set(series.teamIds.map(mapper).filter(Boolean))]
+      }))
+    }
+    const saved = saveSeriesRegistry(nextRegistry)
+    setSeriesRegistry(saved)
   }
 
   const changeActiveSeries = seriesId => {
