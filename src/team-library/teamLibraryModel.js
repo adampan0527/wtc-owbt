@@ -117,9 +117,6 @@ const preserveMissingLibraryFields = (incoming, existing) => {
 export const createEmptyLibraryTeam = index => ({
   id: createId('library-team'),
   sourceTeamId: '',
-  sourceTournamentIds: [],
-  lastSyncedTournamentId: '',
-  lastSyncedAt: '',
   name: `Team ${index || 1}`,
   shortName: `T${index || 1}`,
   logo: '',
@@ -148,7 +145,7 @@ export const createEmptyLibraryPlayer = (team, index) => {
   }
 }
 
-export const normalizeLibraryPlayer = (player, teamLibraryId, index) => ({
+const normalizeLibraryPlayer = (player, teamLibraryId, index) => ({
   id: clean(player?.id) || createId('library-player'),
   sourcePlayerId: clean(player?.sourcePlayerId),
   name: clean(player?.name) || `Player ${index + 1}`,
@@ -156,8 +153,6 @@ export const normalizeLibraryPlayer = (player, teamLibraryId, index) => ({
   role: normalizeRosterRole(player?.role),
   avatar: clean(player?.avatar),
   portraitXPct: normalizePortraitXPct(player?.portraitXPct),
-  isCaptain: Boolean(player?.isCaptain),
-  isSubstitute: Boolean(player?.isSubstitute),
   primaryHeroes: Array.isArray(player?.primaryHeroes)
     ? player.primaryHeroes.filter(Boolean)
     : [player?.primaryHero].filter(Boolean),
@@ -171,13 +166,6 @@ export const normalizeLibraryTeam = (team, index = 0) => {
   return {
     id,
     sourceTeamId: clean(team?.sourceTeamId || team?.teamId),
-    sourceTournamentIds: [...new Set(
-      (Array.isArray(team?.sourceTournamentIds) ? team.sourceTournamentIds : [])
-        .map(clean)
-        .filter(Boolean)
-    )],
-    lastSyncedTournamentId: clean(team?.lastSyncedTournamentId),
-    lastSyncedAt: clean(team?.lastSyncedAt),
     name: clean(team?.name || team?.teamName) || `Team ${index + 1}`,
     shortName: clean(team?.shortName || team?.teamShortName || team?.code) || `T${index + 1}`,
     logo: clean(team?.logo || team?.teamLogo),

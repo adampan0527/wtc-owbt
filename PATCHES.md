@@ -30,29 +30,23 @@
 - `CurrentMapEditor.recalculateScoreFromLineup()` 与 `LiveHudEditor.setMapWinner()`：
   BO2 打平时清空 `result.winnerTeamId`。
 
-## 3. 素材仓库与 WTC 系列赛同步
+## 3. 本地运行
 
-- 新增 `src/team-library/seriesRegistry.js`：localStorage 记录已导入的
-  WTC 系列赛、队伍 id 列表、当前选中的系列赛。
-- 新增 `src/team-library/tournamentSync.js`：
-  - 从 `?tournament=<packageId>` 读取导播包；
-  - 请求 `/api/broadcast/package/<id>`；
-  - 校验 `wtc-tournament-package-v1`；
-  - 合并全部队伍 / 选手到 IndexedDB，并更新系列赛分组；
-  - 成功后清理地址栏参数。
-- `src/app/App.jsx`：启动时执行一次同步，完成后切到 `#library` 并显示通知。
-- `src/team-library/TeamLibraryPage.jsx`：新增系列赛选择器、按系列赛过滤队伍、
-  「重新同步」按钮、同步结果通知。
-- `src/team-library/teamLibraryModel.js`：队伍新增
-  `sourceTournamentIds` / `lastSyncedTournamentId` / `lastSyncedAt`；
-  选手新增 `isCaptain` / `isSubstitute`。
-- `src/team-library/teamLibraryCopy.js` / `TeamLibraryPage.module.css`：配套文案与样式。
-- `vite.config.js`：开发环境把 `/api` 代理到 WTC（默认 `http://127.0.0.1:3000`）。
+`dist/index.html` 使用 `/assets/...` 绝对路径和 ES Module，**不能直接双击
+`file://` 打开**（浏览器会拦截模块加载，页面显示「启动失败」）。构建后用
+Vite preview 或任意静态服务器通过 HTTP 访问：
+
+```bash
+npm run build
+npm run preview
+# 打开 http://127.0.0.1:4173/#control
+```
+
+OBS 浏览器源同样填写 `http://127.0.0.1:4173/#overlay`，不要填本地文件路径。
 
 ## 4. 测试
 
-- `tests/owbt-customizations.test.js`：赛制解析、双 Ban 槽、场景 SSR 渲染、
-  WTC 导播包解析。
+- `tests/owbt-customizations.test.js`：赛制解析、双 Ban 槽、场景 SSR 渲染。
 
 ## 升级 upstream 的预期冲突点
 
@@ -60,8 +54,6 @@
 - `src/app/editors/map-setup/CurrentMapEditor.jsx`
 - `src/app/editors/live/LiveHudEditor.jsx`
 - `src/app/App.jsx`
-- `src/team-library/TeamLibraryPage.jsx`
-- `src/team-library/teamLibraryModel.js`
 - `src/scenes/current-map/CurrentMapScene.jsx`
 - `src/scenes/legacy-fcol/BanPhaseScene.jsx`
 
